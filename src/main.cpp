@@ -43,10 +43,10 @@ struct Settings {
   uint16_t posY = 40;
   bool screenOn = true;
   bool ntpEnabled = true;
-  String textColorHex = "FFFFFF";    // HEX строка
-  String textBgColorHex = "000000";  // HEX строка
+  String textColorHex = "FFFFFF";
+  String textBgColorHex = "000000";
   bool textBgTransparent = false;
-  String displayBgColorHex = "000000"; // HEX строка
+  String displayBgColorHex = "000000";
   uint8_t rotation = 0;
   uint16_t updateInterval = 3000;
   uint8_t brightness = 200;
@@ -101,6 +101,58 @@ uint16_t hexToRGB565(String hexStr) {
   uint8_t g = (hexVal >> 8) & 0xFF;
   uint8_t b = hexVal & 0xFF;
   return tft.color565(r, g, b);
+}
+
+// ==================== ФУНКЦИЯ ВЫВОДА ТЕКСТА С ЗЕРКАЛИРОВАНИЕМ ====================
+void drawMirroredText(int x, int y, const char* text, uint16_t color, uint16_t bgColor, bool transparent, uint8_t fontSize, bool mirrorX, bool mirrorY) {
+    tft.setFreeFont(nullptr);
+    tft.setTextFont(1);
+    tft.setTextSize(fontSize);
+    uint16_t tw = tft.textWidth(text);
+    uint16_t th = tft.fontHeight();
+
+    if (tw == 0 || th == 0) return;
+
+    TFT_eSprite spr = TFT_eSprite(&tft);
+    spr.createSprite(tw, th);
+
+    if (transparent) spr.fillSprite(TFT_TRANSPARENT);
+    else spr.fillSprite(bgColor);
+
+    spr.setFreeFont(nullptr);
+    spr.setTextFont(1);
+    spr.setTextSize(fontSize);
+    spr.setTextColor(color, transparent ? TFT_TRANSPARENT : bgColor);
+    spr.drawString(text, 0, 0);
+
+    uint16_t* lineBuffer = (uint16_t*)malloc(tw * sizeof(uint16_t));
+    if (!lineBuffer) { spr.deleteSprite(); return; }
+
+    for (int row = 0; row < th; row++) {
+        for (int col = 0; col < tw; col++) {
+            lineBuffer[col] = spr.readPixel(col, row);
+        }
+
+        int srcRow = mirrorY ? (th - 1 - row) : row;
+
+        uint16_t* outLine = (uint16_t*)malloc(tw * sizeof(uint16_t));
+        if (!outLine) {
+            free(lineBuffer);
+            spr.deleteSprite();
+            return;
+        }
+
+        for (int col = 0; col < tw; col++) {
+            int srcCol = mirrorX ? (tw - 1 - col) : col;
+            outLine[col] = spr.readPixel(srcCol, srcRow);
+        }
+
+        tft.pushImage(x, y + row, tw, 1, outLine);
+        free(outLine);
+    }
+
+    free(lineBuffer);
+    spr.deleteSprite();
 }
 
 // ==================== РАБОТА С ФАЙЛАМИ ====================
@@ -390,72 +442,63 @@ void updateBackgroundByTime() {
   }
 }
 
-// ==================== ОТРИСОВКА ====================
+// ==================== НОВАЯ ФУНКЦИЯ ОТРИСОВКИ ТЕКСТА (С ЗЕРКАЛИРОВАНИЕМ ПО Y) ====================
 void drawTimeAndData() {
-  if (!settings.showText) return;
+    if (!settings.showText) return;
 
-  time_t now = time(nullptr);
-  if (settings.ntpEnabled && WiFi.status() == WL_CONNECTED) {
-    now += settings.timeOffset;
-  } else {
-    now += settings.timeOffset;
-  }
-  struct tm* timeinfo = localtime(&now);
-  
-  char timeStr[20];
-  strftime(timeStr, sizeof(timeStr), "%H:%M:%S", timeinfo);
-  char dateStr[20];
-  strftime(dateStr, sizeof(dateStr), "%d.%m.%Y", timeinfo);
-  
-  char tempStr[20] = "";
-  char pressStr[20] = "";
-  if (settings.showTemperature) {
-    float temp = getTemperature();
-    float press = getPressure();
-    sprintf(tempStr, "%.1f°C", temp);
-    sprintf(pressStr, "%.0f hPa", press);
-  }
+    time_t now = time(nullptr);
+    if (settings.ntpEnabled && WiFi.status() == WL_CONNECTED) {
+        now += settings.timeOffset;
+    } else {
+        now += settings.timeOffset;
+    }
+    struct tm* timeinfo = localtime(&now);
 
-  tft.setFreeFont(nullptr);
-  tft.setTextFont(1);
-  tft.setTextSize(settings.font);
-  
-  uint16_t textColor = hexToRGB565(settings.textColorHex);
-  uint16_t textBgColor = hexToRGB565(settings.textBgColorHex);
-  
-  if (settings.textBgTransparent) {
-    tft.setTextColor(textColor, TFT_TRANSPARENT);
-  } else {
-    tft.setTextColor(textColor, textBgColor);
-  }
-  
-  int th = tft.fontHeight();
-  
-  if (!settings.textBgTransparent) {
-    tft.fillRect(settings.posX, settings.posY, tft.textWidth(timeStr), th, textBgColor);
-  }
-  tft.drawString(timeStr, settings.posX, settings.posY);
-  
-  int yOffset = settings.posY + th + 4;
-  if (!settings.textBgTransparent) {
-    tft.fillRect(settings.posX, yOffset, tft.textWidth(dateStr), th, textBgColor);
-  }
-  tft.drawString(dateStr, settings.posX, yOffset);
-  
-  if (settings.showTemperature) {
-    int yOffset2 = yOffset + th + 4;
-    if (!settings.textBgTransparent) {
-      tft.fillRect(settings.posX, yOffset2, tft.textWidth(tempStr), th, textBgColor);
+    char timeStr[20];
+    strftime(timeStr, sizeof(timeStr), "%H:%M:%S", timeinfo);
+    char dateStr[20];
+    strftime(dateStr, sizeof(dateStr), "%d.%m.%Y", timeinfo);
+
+    char tempStr[20] = "";
+    char pressStr[20] = "";
+    if (settings.showTemperature) {
+        float temp = getTemperature();
+        float press = getPressure();
+        sprintf(tempStr, "%.1f°C", temp);
+        sprintf(pressStr, "%.0f hPa", press);
     }
-    tft.drawString(tempStr, settings.posX, yOffset2);
-    int yOffset3 = yOffset2 + th + 4;
-    if (!settings.textBgTransparent) {
-      tft.fillRect(settings.posX, yOffset3, tft.textWidth(pressStr), th, textBgColor);
+
+    uint16_t textColor = hexToRGB565(settings.textColorHex);
+    uint16_t textBgColor = hexToRGB565(settings.textBgColorHex);
+    bool transparent = settings.textBgTransparent;
+
+    // Вычисляем высоту шрифта для отступов
+    tft.setFreeFont(nullptr);
+    tft.setTextFont(1);
+    tft.setTextSize(settings.font);
+    int th = tft.fontHeight();
+
+    // Параметры зеркалирования: вариант 3 (mirrorX=false, mirrorY=true)
+    const bool mirrorX = false;
+    const bool mirrorY = true;
+
+    // Вывод времени
+    drawMirroredText(settings.posX, settings.posY, timeStr, textColor, textBgColor, transparent, settings.font, mirrorX, mirrorY);
+
+    // Вывод даты
+    int yOffset = settings.posY + th + 4;
+    drawMirroredText(settings.posX, yOffset, dateStr, textColor, textBgColor, transparent, settings.font, mirrorX, mirrorY);
+
+    // Вывод температуры и давления
+    if (settings.showTemperature) {
+        int yOffset2 = yOffset + th + 4;
+        drawMirroredText(settings.posX, yOffset2, tempStr, textColor, textBgColor, transparent, settings.font, mirrorX, mirrorY);
+        int yOffset3 = yOffset2 + th + 4;
+        drawMirroredText(settings.posX, yOffset3, pressStr, textColor, textBgColor, transparent, settings.font, mirrorX, mirrorY);
     }
-    tft.drawString(pressStr, settings.posX, yOffset3);
-  }
 }
 
+// ==================== ОТРИСОВКА ЭКРАНА ====================
 void drawScreen(bool forceRedraw = false) {
   if (!settings.screenOn) {
     tft.fillScreen(TFT_BLACK);
@@ -585,9 +628,7 @@ void handleWebSocketMessage(uint8_t num, uint8_t *payload, size_t length) {
     return;
   }
 
-  // Все цвета в одной команде (HEX строки)
   if (message.startsWith("set_colors:")) {
-    // Формат: set_colors:textColorHex,textBgColorHex,textBgTransparent,displayBgColorHex
     int comma1 = message.indexOf(',');
     int comma2 = message.indexOf(',', comma1 + 1);
     int comma3 = message.indexOf(',', comma2 + 1);
