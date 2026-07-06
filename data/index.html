@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anime Clock PRO</title>
+    <style>
+        body { font-family: Arial; background: #1a1a2e; color: white; padding: 20px; max-width: 800px; margin: auto; }
+        h1 { text-align: center; color: #f7971e; }
+        .section { background: rgba(255,255,255,0.05); border-radius: 10px; padding: 15px; margin-bottom: 20px; }
+        label { display: inline-block; width: 170px; }
+        input, select { padding: 5px; border-radius: 5px; border: none; }
+        button { padding: 8px 16px; background: #4CAF50; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button.danger { background: #f44336; }
+        button.primary { background: #2196F3; }
+        .image-item { display: inline-block; margin: 5px; padding: 5px; background: #333; border-radius: 5px; }
+        .image-item button { margin-left: 5px; padding: 2px 8px; font-size: 12px; }
+        #status { color: #4CAF50; }
+        .info { color: #aaa; font-size: 14px; }
+        .progress-bar { width: 100%; height: 20px; background: #333; border-radius: 10px; margin: 5px 0; }
+        .progress-fill { height: 100%; background: #4CAF50; border-radius: 10px; }
+        input[type="range"] { width: 150px; }
+        input[type="color"] { width: 50px; height: 30px; padding: 0; border: none; }
+    </style>
+</head>
+<body>
+    <h1>👁️ Anime Clock PRO</h1>
+    <div id="status">Подключение...</div>
+    <div id="info" class="info"></div>
+
+    <div class="section">
+        <h3>📤 Загрузить фон</h3>
+        <input type="file" id="fileInput" accept=".bmp">
+        <button onclick="uploadImage()">Загрузить</button>
+    </div>
+
+    <div class="section">
+        <h3>🖼️ Выбор фона</h3>
+        <div id="imageList"></div>
+    </div>
+
+    <div class="section">
+        <h3>⏰ Настройка времени</h3>
+        <input type="datetime-local" id="timeInput">
+        <button onclick="setTime()">Установить</button>
+        <br>
+        <label>NTP:</label>
+        <button onclick="sendCmd('ntp_on')">Вкл</button>
+        <button onclick="sendCmd('ntp_off')">Выкл</button>
+    </div>
+
+    <div class="section">
+        <h3>✏️ Настройки текста и цветов</h3>
+        <label>Шрифт (1-8):</label>
+        <input type="number" id="fontInput" min="1" max="8" value="4">
+        <br>
+        <label>Позиция X:</label>
+        <input type="number" id="posX" value="20">
+        <label>Позиция Y:</label>
+        <input type="number" id="posY" value="40">
+        <br>
+        <label>Цвет текста:</label>
+        <input type="color" id="textColor" value="#ffffff">
+        <br>
+        <label>Цвет фона текста:</label>
+        <input type="color" id="textBgColor" value="#000000">
+        <br>
+        <label>Прозрачный фон:</label>
+        <input type="checkbox" id="textBgTransparent">
+        <br>
+        <label>Цвет фона дисплея:</label>
+        <input type="color" id="displayBgColor" value="#000000">
+        <br>
+        <label>Показать текст:</label>
+        <input type="checkbox" id="showText" checked>
+        <br>
+        <label>Поворот экрана:</label>
+        <select id="rotationSelect">
+            <option value="0">0° (портрет)</option>
+            <option value="1">90° (альбом)</option>
+            <option value="2">180°</option>
+            <option value="3">270°</option>
+        </select>
+        <br><br>
+        <button onclick="applyTextSettings()">Применить</button>
+    </div>
+
+    <div class="section">
+        <h3>⚡ Частота обновления</h3>
+        <label>Интервал (мс):</label>
+        <input type="number" id="updateInterval" value="3000" min="100" max="5000" step="100">
+        <span id="intervalDisplay">3 сек</span>
+        <button onclick="applyUpdateInterval()">Применить</button>
+    </div>
+
+    <div class="section">
+        <h3>☀️ Яркость и ночной режим</h3>
+        <label>Дневная яркость:</label>
+        <input type="range" id="brightness" min="0" max="255" value="200" oninput="document.getElementById('brightnessVal').innerText=this.value">
+        <span id="brightnessVal">200</span>
+        <br>
+        <label>Ночная яркость:</label>
+        <input type="range" id="nightBrightness" min="0" max="255" value="50" oninput="document.getElementById('nightBrightnessVal').innerText=this.value">
+        <span id="nightBrightnessVal">50</span>
+        <br>
+        <label>Ночной режим с:</label>
+        <input type="number" id="nightStart" value="22" style="width:50px">:00 до
+        <input type="number" id="nightEnd" value="7" style="width:50px">:00
+        <br>
+        <button onclick="applyBrightness()">Применить</button>
+        <button onclick="sendCmd('night_mode_on')">Вкл</button>
+        <button onclick="sendCmd('night_mode_off')">Выкл</button>
+    </div>
+
+    <div class="section">
+        <h3>⏰ Будильник</h3>
+        <label>Включить:</label>
+        <input type="checkbox" id="alarmEnabled">
+        <br>
+        <label>Время:</label>
+        <input type="number" id="alarmHour" value="8" style="width:50px">:
+        <input type="number" id="alarmMin" value="0" style="width:50px">
+        <br>
+        <label>Повторять:</label>
+        <input type="checkbox" id="alarmRepeat">
+        <br>
+        <button onclick="setAlarm()">Сохранить</button>
+        <button onclick="sendCmd('alarm_off')">Выключить</button>
+    </div>
+
+    <div class="section">
+        <h3>🖼️ Смена фона по времени</h3>
+        <label>Включить:</label>
+        <input type="checkbox" id="scheduleEnabled">
+        <br>
+        <label>Утро (6:00):</label>
+        <input type="text" id="morningBg" value="/images/morning.bmp" style="width:150px">
+        <br>
+        <label>День (18:00):</label>
+        <input type="text" id="dayBg" value="/images/day.bmp" style="width:150px">
+        <br>
+        <label>Ночь (22:00):</label>
+        <input type="text" id="nightBg" value="/images/night.bmp" style="width:150px">
+        <br>
+        <label>Часы:</label>
+        Утро <input type="number" id="morningHour" value="6" style="width:50px">
+        Вечер <input type="number" id="eveningHour" value="18" style="width:50px">
+        Ночь <input type="number" id="nightHour" value="22" style="width:50px">
+        <br>
+        <button onclick="applySchedule()">Применить</button>
+    </div>
+
+    <div class="section">
+        <h3>🌡️ Датчик BMP280</h3>
+        <label>Показывать на экране:</label>
+        <input type="checkbox" id="showTemp" checked>
+        <button onclick="applyShowTemp()">Применить</button>
+    </div>
+
+    <div class="section">
+        <h3>🖥️ Управление экраном</h3>
+        <button onclick="sendCmd('screen_on')">Включить</button>
+        <button onclick="sendCmd('screen_off')">Выключить</button>
+        <button onclick="sendCmd('reset_screen')" class="danger">Сброс экрана</button>
+        <button onclick="sendCmd('force_redraw')" class="primary">🔄 Перерисовать фон</button>
+    </div>
+
+    <div class="section">
+        <h3>📡 Настройка Wi-Fi</h3>
+        <a href="/wifi" target="_blank">Перейти к настройкам Wi-Fi</a>
+        <br>
+        <button onclick="resetWiFi()" class="danger">Сбросить Wi-Fi</button>
+    </div>
+
+    <div class="section">
+        <h3>⬆️ Обновление прошивки (OTA)</h3>
+        <input type="file" id="otaFile" accept=".bin">
+        <button onclick="uploadOTA()">Загрузить</button>
+        <div id="otaStatus"></div>
+    </div>
+
+    <div class="section">
+        <h3>💾 Память SPIFFS</h3>
+        <div>Всего: <span id="fsTotal">0</span> байт</div>
+        <div>Занято: <span id="fsUsed">0</span> байт</div>
+        <div>Свободно: <span id="fsFree">0</span> байт</div>
+        <div class="progress-bar"><div class="progress-fill" id="fsProgress" style="width:0%"></div></div>
+    </div>
+
+    <script>
+        const ws = new WebSocket('ws://' + location.hostname + ':81/');
+        ws.onopen = () => {
+            document.getElementById('status').innerHTML = '✅ Подключено';
+            ws.send('get_settings');
+            refreshImages();
+        };
+        ws.onclose = () => document.getElementById('status').innerHTML = '❌ Отключено';
+        ws.onmessage = (e) => {
+            try {
+                const data = JSON.parse(e.data);
+                if (data.background !== undefined) {
+                    document.getElementById('fontInput').value = data.font;
+                    document.getElementById('posX').value = data.posX;
+                    document.getElementById('posY').value = data.posY;
+                    document.getElementById('textColor').value = '#' + data.textColorHex;
+                    document.getElementById('textBgColor').value = '#' + data.textBgColorHex;
+                    document.getElementById('textBgTransparent').checked = data.textBgTransparent || false;
+                    document.getElementById('displayBgColor').value = '#' + data.displayBgColorHex;
+                    document.getElementById('showText').checked = data.showText || true;
+                    document.getElementById('rotationSelect').value = data.rotation || 0;
+                    document.getElementById('updateInterval').value = data.updateInterval || 3000;
+                    document.getElementById('intervalDisplay').textContent = (data.updateInterval/1000).toFixed(1) + ' сек';
+                    document.getElementById('brightness').value = data.brightness || 200;
+                    document.getElementById('brightnessVal').innerText = data.brightness || 200;
+                    document.getElementById('nightBrightness').value = data.nightBrightness || 50;
+                    document.getElementById('nightBrightnessVal').innerText = data.nightBrightness || 50;
+                    document.getElementById('nightStart').value = data.nightStartHour || 22;
+                    document.getElementById('nightEnd').value = data.nightEndHour || 7;
+                    document.getElementById('alarmEnabled').checked = data.alarmEnabled || false;
+                    document.getElementById('alarmHour').value = data.alarmHour || 8;
+                    document.getElementById('alarmMin').value = data.alarmMinute || 0;
+                    document.getElementById('alarmRepeat').checked = data.alarmRepeat || false;
+                    document.getElementById('scheduleEnabled').checked = data.scheduleEnabled || false;
+                    document.getElementById('morningBg').value = data.morningBg || '/images/morning.bmp';
+                    document.getElementById('dayBg').value = data.dayBg || '/images/day.bmp';
+                    document.getElementById('nightBg').value = data.nightBg || '/images/night.bmp';
+                    document.getElementById('morningHour').value = data.morningHour || 6;
+                    document.getElementById('eveningHour').value = data.eveningHour || 18;
+                    document.getElementById('nightHour').value = data.nightHour || 22;
+                    document.getElementById('showTemp').checked = data.showTemperature || true;
+                    document.getElementById('info').innerHTML = 
+                        `RAM: ${data.freeHeap} байт | Flash: ${data.flashSize} байт | Sketch: ${data.sketchSize} байт`;
+                    document.getElementById('fsTotal').textContent = data.fsTotal;
+                    document.getElementById('fsUsed').textContent = data.fsUsed;
+                    document.getElementById('fsFree').textContent = data.fsTotal - data.fsUsed;
+                    const percent = (data.fsUsed / data.fsTotal * 100).toFixed(1);
+                    document.getElementById('fsProgress').style.width = percent + '%';
+                }
+            } catch (err) {}
+        };
+
+        function sendCmd(cmd) { ws.send(cmd); }
+
+        function uploadImage() {
+            const file = document.getElementById('fileInput').files[0];
+            if (!file) return alert('Выберите файл');
+            const formData = new FormData();
+            formData.append('file', file);
+            fetch('/upload', { method: 'POST', body: formData })
+                .then(() => { alert('Загружено!'); refreshImages(); });
+        }
+
+        function refreshImages() {
+            fetch('/images')
+                .then(res => res.json())
+                .then(data => {
+                    let html = '';
+                    data.forEach(name => {
+                        html += `<span class="image-item">
+                            ${name}
+                            <button onclick="setBg('${name}')">Выбрать</button>
+                            <button class="danger" onclick="deleteImg('${name}')">Удалить</button>
+                        </span> `;
+                    });
+                    document.getElementById('imageList').innerHTML = html || 'Нет картинок';
+                });
+        }
+
+        function setBg(name) { ws.send('set_background:' + name); }
+
+        function deleteImg(name) {
+            if (!confirm('Удалить ' + name + '?')) return;
+            ws.send('delete_image:' + name);
+            refreshImages();
+        }
+
+        function setTime() {
+            const val = document.getElementById('timeInput').value;
+            if (!val) return alert('Выберите дату и время');
+            const ts = Math.floor(new Date(val).getTime() / 1000);
+            ws.send('set_time:' + ts);
+        }
+
+        function applyTextSettings() {
+            const font = document.getElementById('fontInput').value;
+            const x = document.getElementById('posX').value;
+            const y = document.getElementById('posY').value;
+            const textColor = document.getElementById('textColor').value.substring(1);
+            const textBgColor = document.getElementById('textBgColor').value.substring(1);
+            const textBgTransparent = document.getElementById('textBgTransparent').checked ? 1 : 0;
+            const displayBgColor = document.getElementById('displayBgColor').value.substring(1);
+            const showText = document.getElementById('showText').checked ? 1 : 0;
+            const rotation = document.getElementById('rotationSelect').value;
+            
+            ws.send('set_font:' + font);
+            ws.send('set_position:' + x + ',' + y);
+            ws.send('set_colors:' + textColor + ',' + textBgColor + ',' + textBgTransparent + ',' + displayBgColor);
+            ws.send('set_rotation:' + rotation);
+            ws.send(showText ? 'show_text_on' : 'show_text_off');
+        }
+
+        function applyUpdateInterval() {
+            const interval = document.getElementById('updateInterval').value;
+            ws.send('set_update_interval:' + interval);
+        }
+
+        function applyBrightness() {
+            const brightness = document.getElementById('brightness').value;
+            const nightBrightness = document.getElementById('nightBrightness').value;
+            const nightStart = document.getElementById('nightStart').value;
+            const nightEnd = document.getElementById('nightEnd').value;
+            ws.send('set_brightness:' + brightness);
+            ws.send('set_night_brightness:' + nightBrightness);
+            ws.send('set_night_hours:' + nightStart + ',' + nightEnd);
+        }
+
+        function setAlarm() {
+            const enabled = document.getElementById('alarmEnabled').checked ? 1 : 0;
+            const hour = document.getElementById('alarmHour').value;
+            const min = document.getElementById('alarmMin').value;
+            const repeat = document.getElementById('alarmRepeat').checked ? 1 : 0;
+            ws.send('set_alarm:' + enabled + ',' + hour + ',' + min + ',' + repeat);
+        }
+
+        function applySchedule() {
+            const enabled = document.getElementById('scheduleEnabled').checked ? 1 : 0;
+            const morningBg = document.getElementById('morningBg').value;
+            const dayBg = document.getElementById('dayBg').value;
+            const nightBg = document.getElementById('nightBg').value;
+            const morningHour = document.getElementById('morningHour').value;
+            const eveningHour = document.getElementById('eveningHour').value;
+            const nightHour = document.getElementById('nightHour').value;
+            ws.send('set_schedule:' + enabled + ',' + morningHour + ',' + eveningHour + ',' + nightHour);
+            ws.send('set_schedule_bg:' + morningBg + ',' + dayBg + ',' + nightBg);
+        }
+
+        function applyShowTemp() {
+            const show = document.getElementById('showTemp').checked ? 1 : 0;
+            ws.send(show ? 'show_temp_on' : 'show_temp_off');
+        }
+
+        function uploadOTA() {
+            const file = document.getElementById('otaFile').files[0];
+            if (!file) return alert('Выберите файл прошивки (.bin)');
+            const formData = new FormData();
+            formData.append('file', file);
+            document.getElementById('otaStatus').innerHTML = 'Загрузка...';
+            fetch('/upload', { method: 'POST', body: formData })
+                .then(res => res.text())
+                .then(msg => {
+                    document.getElementById('otaStatus').innerHTML = msg;
+                    if (msg.includes('OK')) {
+                        setTimeout(() => location.reload(), 3000);
+                    }
+                })
+                .catch(err => document.getElementById('otaStatus').innerHTML = 'Ошибка: ' + err);
+        }
+
+        function resetWiFi() {
+            if (confirm('Сбросить настройки Wi-Fi? ESP перезагрузится.')) {
+                fetch('/reset_wifi', { method: 'POST' })
+                    .then(() => { alert('Сброс выполнен, ESP перезагружается...'); });
+            }
+        }
+
+        document.getElementById('timeInput').value = new Date().toISOString().slice(0,16);
+    </script>
+</body>
+</html>
